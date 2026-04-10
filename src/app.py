@@ -1,12 +1,12 @@
 import sys
-from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
+from PySide6.QtWidgets import QApplication
+from src.ui.main_window import MainWindow
+
 
 def run():
     app = QApplication(sys.argv)
-    window = QMainWindow()
-    window.setWindowTitle("Image Optimizer")
-    window.setMinimumSize(900, 600)
-    label = QLabel("Image Optimizer — Coming soon", window)
-    label.move(50, 50)
+    app.setApplicationName("Image Optimizer")
+    app.setOrganizationName("optimizer-images")
+    window = MainWindow()
     window.show()
     sys.exit(app.exec())
