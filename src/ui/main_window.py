@@ -28,6 +28,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._worker: Optional[OptimizerWorker] = None
         self._image_files: List[ImageFile] = []
+        self.setAcceptDrops(True)
         self._setup_ui()
         self._wire_signals()
 
@@ -120,9 +121,97 @@ class MainWindow(QMainWindow):
 
     @Slot(list)
     def _on_batch_completed(self, results: List[OptimizationResult]):
-        successful = sum(1 for r in results if r.success)
-        total_saved = sum(r.savings_bytes for r in results if r.success)
-        self._progress_panel.show_summary(len(results), successful, total_saved)
+        successful = [r for r in results if r.success]
+        failed = [r for r in results if not r.success]
+        total_saved_bytes = sum(r.savings_bytes for r in successful)
+        total_input_bytes = sum(r.input_size_bytes for r in successful)
+
+        self._progress_panel.show_summary(len(results), len(successful), total_saved_bytes)
+
+        if not results:
+            return
+
+        avg_savings = (
+            sum(r.savings_percent for r in successful) / len(successful)
+            if successful else 0.0
+        )
+        saved_mb = total_saved_bytes / (1024 * 1024)
+        input_mb = total_input_bytes / (1024 * 1024)
+
+        lines = [
+            "<b>Optimization complete!</b><br>",
+            "",
+            f"Successful: <b>{len(successful)}</b> files",
+        ]
+        if failed:
+            lines.append(f"Failed: <b>{len(failed)}</b> files")
+        lines += [
+            "",
+            f"Original size: <b>{input_mb:.1f} MB</b>",
+            f"Saved: <b>{saved_mb:.1f} MB</b> ({avg_savings:.1f}% average)",
+            f"Output: <code>{self._folder_picker.dest_folder}</code>",
+        ]
+
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Batch Complete")
+        msg.setIcon(QMessageBox.Icon.Information)
+        msg.setText("<br>".join(lines))
+        msg.setStandardButtons(QMessageBox.StandardButton.Ok)
+        msg.exec()
+
+    def dragEnterEvent(self, event):
+        """Acepta drops si contienen URLs (carpetas)."""
+        if event.mimeData().hasUrls():
+            for url in event.mimeData().urls():
+                if url.isLocalFile() and os.path.isdir(url.toLocalFile()):
+                    event.acceptProposedAction()
+                    return
+        event.ignore()
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        """Procesa la carpeta dropped."""
+        urls = event.mimeData().urls()
+        dirs = [url.toLocalFile() for url in urls
+                if url.isLocalFile() and os.path.isdir(url.toLocalFile())]
+        if not dirs:
+            event.ignore()
+            return
+
+        if not self._folder_picker.source_folder:
+            self._set_source_folder(dirs[0])
+        elif len(dirs) >= 2:
+            self._set_source_folder(dirs[0])
+            self._set_dest_folder(dirs[1])
+        else:
+            reply = QMessageBox.question(
+                self,
+                "Set as source or output?",
+                f"Use '{os.path.basename(dirs[0])}' as:\n\nSource folder or Output folder?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if reply == QMessageBox.StandardButton.Yes:
+                self._set_source_folder(dirs[0])
+            else:
+                self._set_dest_folder(dirs[0])
+
+        event.acceptProposedAction()
+
+    def _set_source_folder(self, path: str) -> None:
+        self._folder_picker._source = path
+        self._folder_picker._src_input.setText(path)
+        self._folder_picker._emit_if_ready()
+
+    def _set_dest_folder(self, path: str) -> None:
+        self._folder_picker._dest = path
+        self._folder_picker._dst_input.setText(path)
+        self._folder_picker._emit_if_ready()
 
     @Slot(str)
     def _on_error(self, message: str):

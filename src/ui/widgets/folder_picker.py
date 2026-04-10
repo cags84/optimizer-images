@@ -1,6 +1,8 @@
 """Widget para selección de carpeta origen y destino."""
 
-from PySide6.QtCore import Signal
+import os
+
+from PySide6.QtCore import QSettings, Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QGroupBox,
@@ -23,6 +25,15 @@ class FolderPickerWidget(QWidget):
         self._source = ""
         self._dest = ""
         self._setup_ui()
+        self._settings = QSettings("optimizer-images", "ImageOptimizer")
+        saved_src = self._settings.value("last_source", "")
+        saved_dst = self._settings.value("last_dest", "")
+        if saved_src and os.path.isdir(saved_src):
+            self._source = saved_src
+            self._src_input.setText(saved_src)
+        if saved_dst and os.path.isdir(saved_dst):
+            self._dest = saved_dst
+            self._dst_input.setText(saved_dst)
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
@@ -62,6 +73,7 @@ class FolderPickerWidget(QWidget):
         if folder:
             self._source = folder
             self._src_input.setText(folder)
+            self._settings.setValue("last_source", folder)
             self._emit_if_ready()
 
     def _pick_dest(self):
@@ -69,6 +81,7 @@ class FolderPickerWidget(QWidget):
         if folder:
             self._dest = folder
             self._dst_input.setText(folder)
+            self._settings.setValue("last_dest", folder)
             self._emit_if_ready()
 
     def _emit_if_ready(self):
