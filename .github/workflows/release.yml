@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest tests/ -v -x
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Build macOS bundle
+        run: |
+          python -m PyInstaller optimizer-images.spec --noconfirm --clean
+
+      - name: Compress bundle
+        run: |
+          cd dist
+          zip -r ImageOptimizer-macos-arm64.zip ImageOptimizer.app
+          ls -lh ImageOptimizer-macos-arm64.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ImageOptimizer-macos-arm64
+          path: dist/ImageOptimizer-macos-arm64.zip
+          retention-days: 7
+
+  build-windows:
+    name: Build Windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest tests/ -v -x --ignore=tests/test_integration.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Build Windows bundle
+        run: |
+          python -m PyInstaller optimizer-images-windows.spec --noconfirm --clean
+
+      - name: Compress bundle
+        run: |
+          cd dist
+          Compress-Archive -Path ImageOptimizer -DestinationPath ImageOptimizer-windows-x64.zip
+          Get-Item ImageOptimizer-windows-x64.zip | Select-Object Name, Length
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ImageOptimizer-windows-x64
+          path: dist/ImageOptimizer-windows-x64.zip
+          retention-days: 7
+
+  create-release:
+    name: Create GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ImageOptimizer-macos-arm64
+          path: artifacts/
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ImageOptimizer-windows-x64
+          path: artifacts/
+
+      - name: List artifacts
+        run: ls -la artifacts/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/ImageOptimizer-macos-arm64.zip
+            artifacts/ImageOptimizer-windows-x64.zip
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

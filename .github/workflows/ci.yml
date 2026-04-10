@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+        python-version: ["3.13"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run tests (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python -m pytest tests/ -v --ignore=tests/test_integration.py -x
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          python -m pytest tests/ -v --ignore=tests/test_integration.py -x
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Run integration tests (macOS only)
+        if: runner.os == 'macOS'
+        run: |
+          python -m pytest tests/test_integration.py -v -x
+        env:
+          QT_QPA_PLATFORM: offscreen
